@@ -335,6 +335,12 @@ input.name:focus{color:var(--label);box-shadow:0 0 0 2px var(--tint),0 6px 18px 
 .tk.on .lb{font-size:22px;font-weight:700;opacity:1}
 .tk.on.hf .lb{font-size:17px}
 .phint{font-size:12px;color:rgba(255,255,255,.75);margin-top:-6px}
+.tmtoggle{border:none;background:rgba(255,255,255,.16);color:#fff;font:600 13px -apple-system,BlinkMacSystemFont,sans-serif;border-radius:999px;padding:7px 14px;cursor:pointer}
+.tmrow{display:flex;gap:10px;align-items:flex-end;justify-content:center}
+.tmrow[hidden],.tmcap[hidden]{display:none}
+.tmrow label{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;text-transform:uppercase;color:rgba(255,255,255,.75)}
+.tmrow input{font:600 18px -apple-system,BlinkMacSystemFont,sans-serif;border:none;border-radius:12px;padding:8px 10px;background:rgba(255,255,255,.2);color:#fff;color-scheme:dark;min-width:104px;text-align:center}
+.tmcap{font-size:12px;color:rgba(255,255,255,.85)}
 /* logo WLES in alto a sinistra */
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .logo-badge{display:flex;align-items:center;justify-content:center;height:42px;padding:5px 10px;border-radius:11px;background:linear-gradient(140deg,#1E90FF,#5B55EB 60%,#6A4CE6);box-shadow:0 4px 12px rgba(61,107,245,.3);flex:none}
@@ -457,6 +463,9 @@ input.name:focus{color:var(--label);box-shadow:0 0 0 2px var(--tint),0 6px 18px 
         <div class="ptrack" id="ptrack"></div>
       </div>
       <div class="phint">Swipe left or right · half hours included</div>
+      <button class="tmtoggle" id="tm-toggle" type="button" aria-expanded="false">Add start &amp; end time</button>
+      <div class="tmrow" id="tm-row" hidden><label>Start<input type="time" id="f-ini" aria-label="Start time"></label><label>End<input type="time" id="f-fin" aria-label="End time"></label></div>
+      <div class="tmcap" id="tm-cap" hidden></div>
       <div class="state" id="e-state"></div>
     </div>
     <div class="cell datecell">
@@ -642,7 +651,7 @@ async function init(){
   let first=true;
   col.onSnapshot(snap=>{
     const next={};let n="";
-    snap.docs.forEach(d=>{const v=d.data();if(DATE_RE.test(d.id))next[d.id]={ore:Number(v.ore)||0,nota:v.nota||""};else if(d.id==="impostazioni")n=v.nome||""});
+    snap.docs.forEach(d=>{const v=d.data();if(DATE_RE.test(d.id))next[d.id]=Object.assign({ore:Number(v.ore)||0,nota:v.nota||""},v.ini&&v.fin?{ini:v.ini,fin:v.fin}:{});else if(d.id==="impostazioni")n=v.nome||""});
     entries=next; if(document.activeElement!==$("f-nome")) nome=n;
     if(first){first=false;
       if(!Object.keys(next).length) Object.keys(local).forEach(k=>col.doc(k).set({data:k,...local[k]}).catch(()=>{}));
@@ -664,6 +673,7 @@ function loadEntry(d){
   const e=entries[d];
   $("f-ore").value=e?fmtH(e.ore):"";
   $("f-nota").value=e?e.nota:"";
+  $("f-ini").value=(e&&e.ini)||"";$("f-fin").value=(e&&e.fin)||"";tmOpen(!!(e&&e.ini&&e.fin));tmCalc(false);
   renderEntryHead();
 }
 function renderEntryHead(){
@@ -782,6 +792,22 @@ function step(delta){
 }
 $("f-ore").addEventListener("keydown",e=>{if(e.key==="Enter")salva()});
 $("f-nota").addEventListener("keydown",e=>{if(e.key==="Enter")salva()});
+function tmOpen(o){$("tm-row").hidden=!o;$("tm-toggle").setAttribute("aria-expanded",o);$("tm-toggle").textContent=o?"Hide start & end time":"Add start & end time";if(!o)$("tm-cap").hidden=true}
+function tmCalc(fromUser){
+  const a=$("f-ini").value,b=$("f-fin").value,cp=$("tm-cap");
+  if(!a||!b){cp.hidden=true;return}
+  const [h1,m1]=a.split(":").map(Number),[h2,m2]=b.split(":").map(Number);
+  let mins=(h2*60+m2)-(h1*60+m1);
+  if(mins===0){cp.hidden=true;return}
+  if(mins<0)mins+=1440;
+  const hrs=Math.min(24,Math.round(mins/30)/2);
+  cp.textContent=a+" → "+b+" = "+fmtHM(mins/60)+" h"+(Math.abs(hrs*60-mins)>=1?" (rounded to "+fmtH(hrs)+" h)":"");
+  cp.hidden=false;
+  if(fromUser){$("f-ore").value=fmtH(hrs);markSeg(true)}
+}
+$("tm-toggle").addEventListener("click",()=>tmOpen($("tm-row").hidden));
+$("f-ini").addEventListener("change",()=>tmCalc(true));
+$("f-fin").addEventListener("change",()=>tmCalc(true));
 $("b-salva").addEventListener("click",salva);
 async function salva(){
   const d=$("f-data").value;
@@ -790,6 +816,7 @@ async function salva(){
   if(h===null){toast("Enter the hours worked");$("f-ore").focus();return}
   if(isNaN(h)||h<0||h>24){toast("Invalid hours: use 0 to 24");$("f-ore").focus();return}
   const v={ore:Math.round(h*100)/100,nota:$("f-nota").value.trim()};
+  const ti=$("f-ini").value,tf=$("f-fin").value;if(ti&&tf){v.ini=ti;v.fin=tf}
   try{await backend.save(d,v);toast("Saved · "+itDate(d)+" · "+fmtH(v.ore)+" h")}
   catch(e){toast(e&&e.code==="quota_exceeded"?"Storage full: delete some old days":"Not saved online. Please try again.")}
   renderAll();
@@ -850,7 +877,7 @@ function renderMonth(){
     b.querySelector(".n").textContent=r.dt.getDate();
     b.querySelector(".t").textContent=GIORNI[wd];
     const sub=b.querySelector(".sub");
-    if(r.e&&r.e.nota)sub.textContent=r.e.nota;else sub.remove();
+    const sx=r.e?[(r.e.ini&&r.e.fin)?r.e.ini+"–"+r.e.fin:"",r.e.nota||""].filter(Boolean).join(" · "):"";if(sx)sub.textContent=sx;else sub.remove();
     b.querySelector(".hrs").innerHTML='<span class="w">hrs</span><span class="n"></span>';b.querySelector(".hrs .n").textContent=r.e?fmtH(r.e.ore):"—";
     b.addEventListener("click",()=>{loadEntry(r.d);renderMonth();scrollTo({top:0,behavior:"smooth"})});
     box.appendChild(b);
@@ -1123,7 +1150,7 @@ function row(){
   rowEl.innerHTML='App lock <span></span>';rowEl.querySelector("span").textContent=rd()?"On":"Off";
 }
 row();
-{const vf=document.createElement("div");vf.textContent="Version 23";vf.style.cssText="text-align:center;font:500 12px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--label3,#8e8e93);padding:0 0 28px";document.querySelector(".wrap").appendChild(vf)}
+{const vf=document.createElement("div");vf.textContent="Version 24";vf.style.cssText="text-align:center;font:500 12px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--label3,#8e8e93);padding:0 0 28px";document.querySelector(".wrap").appendChild(vf)}
 if(rd())unlock(true);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){hiddenAt=Date.now();if(rd())document.documentElement.classList.add("locked")}
