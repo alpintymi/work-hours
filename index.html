@@ -611,7 +611,7 @@ const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const fromIso=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
 const itDate=s=>{const [y,m,d]=s.split("-");return d+"/"+m+"/"+y};
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
-const fmtH=h=>String(Math.round(h*100)/100);
+const fmtH=h=>{const t=Math.round(h*60);return Math.floor(t/60)+":"+pad(t%60)};
 const fmtHM=h=>{const t=Math.round(h*60);return Math.floor(t/60)+":"+pad(t%60)};
 const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
 const CHEV='<svg class="chev" viewBox="0 0 8 13"><path d="m1.5 1.5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -831,6 +831,7 @@ function brApply(m){
 document.querySelectorAll(".brbtn").forEach(b=>b.addEventListener("click",()=>brApply(Number(b.dataset.m))));
 $("br-toggle").addEventListener("click",()=>brOpen($("br-row").hidden));
 $("f-ore").addEventListener("input",brUpdate);
+$("f-ore").addEventListener("change",()=>{const n=parseOre($("f-ore").value);if(n!==null&&!isNaN(n)){$("f-ore").value=fmtH(n);brUpdate()}});
 $("ptrack").addEventListener("scroll",()=>setTimeout(brUpdate,0),{passive:true});
 $("tm-toggle").addEventListener("click",()=>tmOpen($("tm-row").hidden));
 $("f-ini").addEventListener("change",()=>tmCalc(true));
@@ -1011,7 +1012,7 @@ function testo(md){
   md.worked.forEach(r=>L.push(itDate(r.d)+" "+GG3[r.dt.getDay()]+" – "+fmtH(r.e.ore)+" h"+(r.e.nota?" ("+r.e.nota+")":"")));
   L.push("");
   L.push("Days worked: "+md.gg);
-  L.push("TOTAL: "+fmtH(md.tot)+" h ("+fmtHM(md.tot)+")");
+  L.push("TOTAL: "+fmtH(md.tot)+" h");
   return L.join("\n");
 }
 function updateShare(md){}
@@ -1178,7 +1179,7 @@ function row(){
   rowEl.innerHTML='App lock <span></span>';rowEl.querySelector("span").textContent=rd()?"On":"Off";
 }
 row();
-{const vf=document.createElement("div");vf.textContent="Version 25";vf.style.cssText="text-align:center;font:500 12px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--label3,#8e8e93);padding:0 0 28px";document.querySelector(".wrap").appendChild(vf)}
+{const vf=document.createElement("div");vf.textContent="Version 26";vf.style.cssText="text-align:center;font:500 12px -apple-system,BlinkMacSystemFont,sans-serif;color:var(--label3,#8e8e93);padding:0 0 28px";document.querySelector(".wrap").appendChild(vf)}
 if(rd())unlock(true);
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden){hiddenAt=Date.now();if(rd())document.documentElement.classList.add("locked")}
